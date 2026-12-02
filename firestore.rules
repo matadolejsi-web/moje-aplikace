@@ -1,0 +1,521 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionalId(data, key) {
+      return !(key in data) || data[key] == null || isValidId(data[key]);
+    }
+
+    function isValidOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isValidOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || data[key] == null || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isValidStringList(listVal, maxLen, maxItemLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= maxItemLen));
+    }
+
+    function isValidNumberList(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || listVal[0] is number);
+    }
+
+    function isValidMapList(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    // Entity validators (never use existing() or diff() inside validators)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.ownerId == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() <= 100
+        && isValidOptionalString(data, 'photoUrl', 512)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'userName', 'theme', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'userName', 'theme', 'invertPaperInDark', 'holdToShapeEnabled',
+          'holdDurationMs', 'holdRecognizeArrows', 'palmRejectionMode', 'palmRejectionVersion',
+          'tags', 'periodTimes', 'penColors', 'highlightColors', 'penWidths', 'highlighterWidths',
+          'markerOpacity', 'highlighterOpacity', 'scribbleToEraseEnabled', 'stylusButtonToggleEnabled',
+          'lastActiveTool', 'lastDrawTool', 'lastPenStyle', 'lastPenColor', 'lastHighlighterColor',
+          'lastPenWidthSlot', 'lastHighlightWidthSlot', 'lastPenWidth', 'lastHighlighterWidth',
+          'lastEraserWidth', 'lastEraserMode', 'lastStickyColor', 'lastStickyPattern',
+          'hasCompletedOnboarding', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id == 'user-prefs'
+        && data.ownerId == request.auth.uid
+        && data.userName is string && data.userName.size() <= 100
+        && data.theme in ['light', 'dark']
+        && isValidOptionalBool(data, 'invertPaperInDark')
+        && isValidOptionalBool(data, 'holdToShapeEnabled')
+        && isValidOptionalNumber(data, 'holdDurationMs', 100, 5000)
+        && isValidOptionalBool(data, 'holdRecognizeArrows')
+        && (!('palmRejectionMode' in data) || data.palmRejectionMode in ['all-inputs', 'stylus-only'])
+        && isValidOptionalNumber(data, 'palmRejectionVersion', 1, 100)
+        && (!('tags' in data) || isValidStringList(data.tags, 50, 64))
+        && (!('periodTimes' in data) || isValidStringList(data.periodTimes, 20, 40))
+        && (!('penColors' in data) || isValidStringList(data.penColors, 24, 32))
+        && (!('highlightColors' in data) || isValidStringList(data.highlightColors, 24, 32))
+        && (!('penWidths' in data) || isValidNumberList(data.penWidths, 10))
+        && (!('highlighterWidths' in data) || isValidNumberList(data.highlighterWidths, 10))
+        && isValidOptionalNumber(data, 'markerOpacity', 1, 100)
+        && isValidOptionalNumber(data, 'highlighterOpacity', 1, 100)
+        && isValidOptionalBool(data, 'scribbleToEraseEnabled')
+        && isValidOptionalBool(data, 'stylusButtonToggleEnabled')
+        && isValidOptionalString(data, 'lastActiveTool', 32)
+        && isValidOptionalString(data, 'lastDrawTool', 32)
+        && (!('lastPenStyle' in data) || data.lastPenStyle in ['ballpoint', 'fountain', 'marker'])
+        && isValidOptionalString(data, 'lastPenColor', 32)
+        && isValidOptionalString(data, 'lastHighlighterColor', 32)
+        && isValidOptionalNumber(data, 'lastPenWidthSlot', 0, 2)
+        && isValidOptionalNumber(data, 'lastHighlightWidthSlot', 0, 2)
+        && isValidOptionalNumber(data, 'lastPenWidth', 0.5, 48)
+        && isValidOptionalNumber(data, 'lastHighlighterWidth', 1, 80)
+        && isValidOptionalNumber(data, 'lastEraserWidth', 1, 100)
+        && (!('lastEraserMode' in data) || data.lastEraserMode in ['stroke', 'point'])
+        && isValidOptionalString(data, 'lastStickyColor', 32)
+        && (!('lastStickyPattern' in data) || data.lastStickyPattern in ['grid', 'blank', 'dotted', 'lined'])
+        && isValidOptionalBool(data, 'hasCompletedOnboarding')
+        && data.clientUpdatedAt is number && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFolder(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'color', 'inTrash', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'parentId', 'name', 'color', 'inTrash', 'deleted', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidOptionalId(data, 'parentId')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.color in ['orange', 'light-green', 'dark-green', 'blue', 'purple', 'rose']
+        && data.inTrash is bool
+        && isValidOptionalBool(data, 'deleted')
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotebook(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'tags', 'isFavorite', 'isLocked', 'inTrash', 'defaultTemplate', 'pageCount', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'folderId', 'title', 'tags', 'isFavorite', 'isLocked', 'inTrash', 'deleted', 'defaultTemplate', 'pageCount', 'attachments', 'shareId', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidOptionalId(data, 'folderId')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidStringList(data.tags, 25, 64)
+        && data.isFavorite is bool
+        && data.isLocked is bool
+        && data.inTrash is bool
+        && isValidOptionalBool(data, 'deleted')
+        && data.defaultTemplate is string && data.defaultTemplate.size() <= 40
+        && data.pageCount is number && data.pageCount >= 0 && data.pageCount <= 500
+        && (!('attachments' in data) || isValidMapList(data.attachments, 50))
+        && isValidOptionalId(data, 'shareId')
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPage(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'notebookId', 'order', 'template', 'orientation', 'width', 'height', 'strokes', 'textBoxes', 'images', 'stickyNotes', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'notebookId', 'order', 'template', 'orientation', 'width', 'height', 'pdfAssetId', 'pdfPageNumber', 'isBookmarked', 'label', 'strokes', 'textBoxes', 'images', 'stickyNotes', 'deleted', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.notebookId)
+        && data.order is number && data.order >= 0 && data.order <= 500
+        && data.template is string && data.template.size() <= 40
+        && data.orientation in ['portrait', 'landscape']
+        && data.width is number && data.width > 0 && data.width <= 10000
+        && data.height is number && data.height > 0 && data.height <= 10000
+        && isValidOptionalId(data, 'pdfAssetId')
+        && isValidOptionalNumber(data, 'pdfPageNumber', 1, 2000)
+        && isValidOptionalBool(data, 'isBookmarked')
+        && isValidOptionalString(data, 'label', 160)
+        && isValidMapList(data.strokes, 4000)
+        && isValidMapList(data.textBoxes, 300)
+        && isValidMapList(data.images, 100)
+        && isValidMapList(data.stickyNotes, 200)
+        && isValidOptionalBool(data, 'deleted')
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolItem(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'subject', 'dueDate', 'status', 'kind', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'subject', 'dueDate', 'status', 'kind', 'linkedNotebookId', 'notes', 'deleted', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.subject is string && data.subject.size() <= 120
+        && data.dueDate is string && data.dueDate.size() <= 20
+        && data.status in ['Nezapsáno', 'Rozpracováno', 'Zopakováno']
+        && data.kind in ['Přednáška', 'Cvičení', 'Zkouška', 'Úkol']
+        && isValidOptionalId(data, 'linkedNotebookId')
+        && isValidOptionalString(data, 'notes', 2000)
+        && isValidOptionalBool(data, 'deleted')
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTimetableSlot(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'dayIndex', 'periodIndex', 'timeRange', 'subject', 'room', 'teacher', 'color', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'dayIndex', 'periodIndex', 'timeRange', 'subject', 'room', 'teacher', 'color', 'linkedNotebookId', 'deleted', 'updatedAtMs', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && data.dayIndex is number && data.dayIndex >= 0 && data.dayIndex <= 6
+        && data.periodIndex is number && data.periodIndex >= 0 && data.periodIndex <= 15
+        && data.timeRange is string && data.timeRange.size() <= 40
+        && data.subject is string && data.subject.size() <= 120
+        && data.room is string && data.room.size() <= 60
+        && data.teacher is string && data.teacher.size() <= 100
+        && data.color is string && data.color.size() <= 32
+        && isValidOptionalId(data, 'linkedNotebookId')
+        && isValidOptionalBool(data, 'deleted')
+        && data.updatedAtMs is number && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedNotebook(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'ownerName', 'notebookId', 'title', 'defaultTemplate', 'tags', 'pageCount', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'ownerName', 'notebookId', 'title', 'defaultTemplate', 'tags', 'pageCount', 'isActive', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && data.ownerName is string && data.ownerName.size() <= 100
+        && isValidId(data.notebookId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.defaultTemplate is string && data.defaultTemplate.size() <= 40
+        && isValidStringList(data.tags, 25, 64)
+        && data.pageCount is number && data.pageCount >= 0 && data.pageCount <= 500
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedPage(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'shareId', 'order', 'template', 'orientation', 'width', 'height', 'strokes', 'textBoxes', 'stickyNotes', 'isPublicShare', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'shareId', 'order', 'template', 'orientation', 'width', 'height', 'label', 'strokes', 'textBoxes', 'stickyNotes', 'isPublicShare', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.shareId)
+        && data.order is number && data.order >= 0 && data.order <= 500
+        && data.template is string && data.template.size() <= 40
+        && data.orientation in ['portrait', 'landscape']
+        && data.width is number && data.width > 0 && data.width <= 10000
+        && data.height is number && data.height > 0 && data.height <= 10000
+        && isValidOptionalString(data, 'label', 160)
+        && isValidMapList(data.strokes, 4000)
+        && isValidMapList(data.textBoxes, 300)
+        && isValidMapList(data.stickyNotes, 200)
+        && data.isPublicShare is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users & PII-isolated profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Preferences subcollection
+      match /preferences/{prefId} {
+        allow get: if isValidId(userId) && isValidId(prefId) && isOwner(userId) && hasValidParentUser(userId);
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(prefId)
+          && isOwner(userId)
+          && isValidUserPreferences(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidParentUser(userId);
+        allow update: if isValidId(userId) && isValidId(prefId)
+          && isOwner(userId)
+          && isValidUserPreferences(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'userName', 'theme', 'invertPaperInDark', 'holdToShapeEnabled', 'holdDurationMs',
+            'holdRecognizeArrows', 'palmRejectionMode', 'palmRejectionVersion', 'tags', 'periodTimes',
+            'penColors', 'highlightColors', 'penWidths', 'highlighterWidths', 'markerOpacity',
+            'highlighterOpacity', 'scribbleToEraseEnabled', 'stylusButtonToggleEnabled',
+            'lastActiveTool', 'lastDrawTool', 'lastPenStyle', 'lastPenColor', 'lastHighlighterColor',
+            'lastPenWidthSlot', 'lastHighlightWidthSlot', 'lastPenWidth', 'lastHighlighterWidth',
+            'lastEraserWidth', 'lastEraserMode', 'lastStickyColor', 'lastStickyPattern',
+            'hasCompletedOnboarding', 'clientUpdatedAt', 'updatedAt'
+          ])
+          && hasValidParentUser(userId);
+        allow delete: if isValidId(userId) && isValidId(prefId) && isOwner(userId) && hasValidParentUser(userId);
+      }
+
+      // Folders subcollection
+      match /folders/{folderId} {
+        allow get: if isValidId(userId) && isValidId(folderId) && isOwner(userId) && hasValidParentUser(userId);
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(folderId)
+          && isOwner(userId)
+          && isValidFolder(incoming())
+          && incoming().id == folderId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidParentUser(userId);
+        allow update: if isValidId(userId) && isValidId(folderId)
+          && isOwner(userId)
+          && isValidFolder(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'parentId', 'name', 'color', 'inTrash', 'deleted', 'updatedAtMs', 'updatedAt'
+          ])
+          && hasValidParentUser(userId);
+        allow delete: if isValidId(userId) && isValidId(folderId) && isOwner(userId) && hasValidParentUser(userId);
+      }
+
+      // Notebooks subcollection
+      match /notebooks/{notebookId} {
+        allow get: if isValidId(userId) && isValidId(notebookId) && isOwner(userId) && hasValidParentUser(userId);
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(notebookId)
+          && isOwner(userId)
+          && isValidNotebook(incoming())
+          && incoming().id == notebookId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidParentUser(userId);
+        allow update: if isValidId(userId) && isValidId(notebookId)
+          && isOwner(userId)
+          && isValidNotebook(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'folderId', 'title', 'tags', 'isFavorite', 'isLocked', 'inTrash', 'deleted',
+            'defaultTemplate', 'pageCount', 'attachments', 'shareId', 'updatedAtMs', 'updatedAt'
+          ])
+          && hasValidParentUser(userId);
+        allow delete: if isValidId(userId) && isValidId(notebookId) && isOwner(userId) && hasValidParentUser(userId);
+      }
+
+      // Pages subcollection
+      match /pages/{pageId} {
+        allow get: if isValidId(userId) && isValidId(pageId) && isOwner(userId) && hasValidParentUser(userId);
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(pageId)
+          && isOwner(userId)
+          && isValidPage(incoming())
+          && incoming().id == pageId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidParentUser(userId);
+        allow update: if isValidId(userId) && isValidId(pageId)
+          && isOwner(userId)
+          && isValidPage(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'notebookId', 'order', 'template', 'orientation', 'width', 'height',
+            'pdfAssetId', 'pdfPageNumber', 'isBookmarked', 'label', 'strokes',
+            'textBoxes', 'images', 'stickyNotes', 'deleted', 'updatedAtMs', 'updatedAt'
+          ])
+          && hasValidParentUser(userId);
+        allow delete: if isValidId(userId) && isValidId(pageId) && isOwner(userId) && hasValidParentUser(userId);
+      }
+
+      // SchoolItems subcollection
+      match /schoolItems/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId) && hasValidParentUser(userId);
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(itemId)
+          && isOwner(userId)
+          && isValidSchoolItem(incoming())
+          && incoming().id == itemId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidParentUser(userId);
+        allow update: if isValidId(userId) && isValidId(itemId)
+          && isOwner(userId)
+          && isValidSchoolItem(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subject', 'dueDate', 'status', 'kind', 'linkedNotebookId',
+            'notes', 'deleted', 'updatedAtMs', 'updatedAt'
+          ])
+          && hasValidParentUser(userId);
+        allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId) && hasValidParentUser(userId);
+      }
+
+      // Timetable slots subcollection
+      match /timetable/{slotId} {
+        allow get: if isValidId(userId) && isValidId(slotId) && isOwner(userId) && hasValidParentUser(userId);
+        allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(slotId)
+          && isOwner(userId)
+          && isValidTimetableSlot(incoming())
+          && incoming().id == slotId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasValidParentUser(userId);
+        allow update: if isValidId(userId) && isValidId(slotId)
+          && isOwner(userId)
+          && isValidTimetableSlot(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'dayIndex', 'periodIndex', 'timeRange', 'subject', 'room', 'teacher',
+            'color', 'linkedNotebookId', 'deleted', 'updatedAtMs', 'updatedAt'
+          ])
+          && hasValidParentUser(userId);
+        allow delete: if isValidId(userId) && isValidId(slotId) && isOwner(userId) && hasValidParentUser(userId);
+      }
+    }
+
+    // Shareable notebooks (link-based sharing across users/devices, no PII)
+    match /sharedNotebooks/{shareId} {
+      allow get: if isValidId(shareId)
+        && (resource == null || existing().isActive == true || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(shareId)
+        && isVerifiedUser()
+        && isValidSharedNotebook(incoming())
+        && incoming().id == shareId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if isValidId(shareId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidSharedNotebook(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().notebookId == existing().notebookId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerName', 'title', 'defaultTemplate', 'tags', 'pageCount', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isValidId(shareId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+
+      match /pages/{pageId} {
+        allow get: if isValidId(shareId) && isValidId(pageId)
+          && exists(/databases/$(database)/documents/sharedNotebooks/$(shareId))
+          && (
+            get(/databases/$(database)/documents/sharedNotebooks/$(shareId)).data.isActive == true
+            || (isVerifiedUser() && get(/databases/$(database)/documents/sharedNotebooks/$(shareId)).data.ownerId == request.auth.uid)
+          );
+        allow list: if resource.data.isPublicShare == true
+          || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+        allow create: if isValidId(shareId) && isValidId(pageId)
+          && isVerifiedUser()
+          && isValidSharedPage(incoming())
+          && incoming().id == pageId
+          && incoming().shareId == shareId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/sharedNotebooks/$(shareId))
+          && get(/databases/$(database)/documents/sharedNotebooks/$(shareId)).data.ownerId == request.auth.uid;
+        allow update: if isValidId(shareId) && isValidId(pageId)
+          && isVerifiedUser()
+          && existing().ownerId == request.auth.uid
+          && isValidSharedPage(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().shareId == existing().shareId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'template', 'orientation', 'width', 'height', 'label',
+            'strokes', 'textBoxes', 'stickyNotes', 'isPublicShare', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/sharedNotebooks/$(shareId))
+          && get(/databases/$(database)/documents/sharedNotebooks/$(shareId)).data.ownerId == request.auth.uid;
+        allow delete: if isValidId(shareId) && isValidId(pageId)
+          && isVerifiedUser()
+          && exists(/databases/$(database)/documents/sharedNotebooks/$(shareId))
+          && get(/databases/$(database)/documents/sharedNotebooks/$(shareId)).data.ownerId == request.auth.uid;
+      }
+    }
+  }
+}

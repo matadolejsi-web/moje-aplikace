@@ -1,0 +1,259 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account profile and private PII metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "User workspace preferences, greeting name, and persisted pen/marker/eraser settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "invertPaperInDark": { "type": "boolean" },
+        "holdToShapeEnabled": { "type": "boolean" },
+        "holdDurationMs": { "type": "number" },
+        "holdRecognizeArrows": { "type": "boolean" },
+        "palmRejectionMode": { "type": "string", "enum": ["all-inputs", "stylus-only"] },
+        "palmRejectionVersion": { "type": "number" },
+        "tags": { "type": "array" },
+        "periodTimes": { "type": "array" },
+        "penColors": { "type": "array" },
+        "highlightColors": { "type": "array" },
+        "penWidths": { "type": "array" },
+        "highlighterWidths": { "type": "array" },
+        "markerOpacity": { "type": "number" },
+        "highlighterOpacity": { "type": "number" },
+        "scribbleToEraseEnabled": { "type": "boolean" },
+        "stylusButtonToggleEnabled": { "type": "boolean" },
+        "lastActiveTool": { "type": "string", "maxLength": 32 },
+        "lastDrawTool": { "type": "string", "maxLength": 32 },
+        "lastPenStyle": { "type": "string", "enum": ["ballpoint", "fountain", "marker"] },
+        "lastPenColor": { "type": "string", "maxLength": 32 },
+        "lastHighlighterColor": { "type": "string", "maxLength": 32 },
+        "lastPenWidthSlot": { "type": "number" },
+        "lastHighlightWidthSlot": { "type": "number" },
+        "lastPenWidth": { "type": "number" },
+        "lastHighlighterWidth": { "type": "number" },
+        "lastEraserWidth": { "type": "number" },
+        "lastEraserMode": { "type": "string", "enum": ["stroke", "point"] },
+        "lastStickyColor": { "type": "string", "maxLength": 32 },
+        "lastStickyPattern": { "type": "string", "enum": ["grid", "blank", "dotted", "lined"] },
+        "hasCompletedOnboarding": { "type": "boolean" },
+        "clientUpdatedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "userName", "theme", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "Subject folder organizing notebooks across devices.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "color": { "type": "string", "enum": ["orange", "light-green", "dark-green", "blue", "purple", "rose"] },
+        "inTrash": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "color", "inTrash", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Notebook": {
+      "title": "Notebook",
+      "description": "Synced notebook metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "tags": { "type": "array" },
+        "isFavorite": { "type": "boolean" },
+        "isLocked": { "type": "boolean" },
+        "inTrash": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "defaultTemplate": { "type": "string", "maxLength": 40 },
+        "pageCount": { "type": "number" },
+        "attachments": { "type": "array" },
+        "shareId": { "type": "string", "maxLength": 128 },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "tags", "isFavorite", "isLocked", "inTrash", "defaultTemplate", "pageCount", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "Page": {
+      "title": "Page",
+      "description": "Synced notebook page vector ink, textboxes, sticky notes, and metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "notebookId": { "type": "string", "maxLength": 128 },
+        "order": { "type": "number" },
+        "template": { "type": "string", "maxLength": 40 },
+        "orientation": { "type": "string", "enum": ["portrait", "landscape"] },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "pdfAssetId": { "type": "string", "maxLength": 128 },
+        "pdfPageNumber": { "type": "number" },
+        "isBookmarked": { "type": "boolean" },
+        "label": { "type": "string", "maxLength": 160 },
+        "strokes": { "type": "array" },
+        "textBoxes": { "type": "array" },
+        "images": { "type": "array" },
+        "stickyNotes": { "type": "array" },
+        "deleted": { "type": "boolean" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "notebookId", "order", "template", "orientation", "width", "height", "strokes", "textBoxes", "images", "stickyNotes", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "SchoolItem": {
+      "title": "SchoolItem",
+      "description": "School exam, lecture, or task with optional linked notebook document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Nezapsáno", "Rozpracováno", "Zopakováno"] },
+        "kind": { "type": "string", "enum": ["Přednáška", "Cvičení", "Zkouška", "Úkol"] },
+        "linkedNotebookId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "deleted": { "type": "boolean" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "subject", "dueDate", "status", "kind", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "TimetableSlot": {
+      "title": "TimetableSlot",
+      "description": "Weekly school timetable cell with optional linked notebook document.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "dayIndex": { "type": "number" },
+        "periodIndex": { "type": "number" },
+        "timeRange": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "room": { "type": "string", "maxLength": 60 },
+        "teacher": { "type": "string", "maxLength": 100 },
+        "color": { "type": "string", "maxLength": 32 },
+        "linkedNotebookId": { "type": "string", "maxLength": 128 },
+        "deleted": { "type": "boolean" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "dayIndex", "periodIndex", "timeRange", "subject", "room", "teacher", "color", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "SharedNotebook": {
+      "title": "SharedNotebook",
+      "description": "Publicly shareable notebook snapshot metadata without owner PII.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "maxLength": 100 },
+        "notebookId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "defaultTemplate": { "type": "string", "maxLength": 40 },
+        "tags": { "type": "array" },
+        "pageCount": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "ownerName", "notebookId", "title", "defaultTemplate", "tags", "pageCount", "isActive", "createdAt", "updatedAt"]
+    },
+    "SharedPage": {
+      "title": "SharedPage",
+      "description": "Page content snapshot belonging to a shared notebook.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "shareId": { "type": "string", "maxLength": 128 },
+        "order": { "type": "number" },
+        "template": { "type": "string", "maxLength": 40 },
+        "orientation": { "type": "string", "enum": ["portrait", "landscape"] },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "label": { "type": "string", "maxLength": 160 },
+        "strokes": { "type": "array" },
+        "textBoxes": { "type": "array" },
+        "stickyNotes": { "type": "array" },
+        "isPublicShare": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "shareId", "order", "template", "orientation", "width", "height", "strokes", "textBoxes", "stickyNotes", "isPublicShare", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile containing verified email and display name."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Synced user preferences, greeting name, and writing tool memory."
+    },
+    "/users/{userId}/folders/{folderId}": {
+      "schema": { "$ref": "#/entities/Folder" },
+      "description": "User folders for organizing notebooks."
+    },
+    "/users/{userId}/notebooks/{notebookId}": {
+      "schema": { "$ref": "#/entities/Notebook" },
+      "description": "User notebooks synchronized across devices."
+    },
+    "/users/{userId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/Page" },
+      "description": "Vector strokes, textboxes, sticky notes, and metadata for each synced page."
+    },
+    "/users/{userId}/schoolItems/{itemId}": {
+      "schema": { "$ref": "#/entities/SchoolItem" },
+      "description": "School tasks, lectures, and exams with optional linked notebook ID."
+    },
+    "/users/{userId}/timetable/{slotId}": {
+      "schema": { "$ref": "#/entities/TimetableSlot" },
+      "description": "Weekly timetable slots with optional linked notebook ID."
+    },
+    "/sharedNotebooks/{shareId}": {
+      "schema": { "$ref": "#/entities/SharedNotebook" },
+      "description": "Shareable notebook metadata accessed via share link."
+    },
+    "/sharedNotebooks/{shareId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/SharedPage" },
+      "description": "Pages included in a shared notebook."
+    }
+  }
+}
